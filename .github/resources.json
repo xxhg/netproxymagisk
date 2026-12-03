@@ -8,8 +8,8 @@
       "ref": "main",
       "sourcePath": "Filters/AWAvenue-Ads-Rule-Singbox.json",
       "metadataPath": "Filters/AWAvenue-Ads-Rule-Singbox.json",
-      "currentCommit": "02737455da627c55b636e26057a422df9a59df01",
-      "currentSha256": "6af8b301ee99487186bb102e2a1633d8832f58a41b52d811008be6f375ff7bcb"
+      "currentCommit": "b70d71b65b83e0c152641bb6bb4dcf5375e286b7",
+      "currentSha256": "13e0823aad8365aeaa6fa6008ec7e6ef9606ed4f56e88f613a75a0a0d2b54a35"
     },
     {
       "name": "geosite/category-ads-all",
@@ -41,8 +41,8 @@
       "ref": "sing",
       "sourcePath": "geo/geosite/category-ai-!cn.srs",
       "metadataPath": "geo/geosite/category-ai-!cn.json",
-      "currentCommit": "2f927fd185c9ab3791a0a918814dc44f8f6cba3e",
-      "currentSha256": "4eb7301e3731b08e87f54ea803c61520d846486fc29f7d2b576244cd946b0d8d"
+      "currentCommit": "d37014342223f40c896edf6e3ed68604925fa16d",
+      "currentSha256": "307533432c2f945d43454091e98fa7a5b6106040a9404a2e632a93441746cfc2"
     },
     {
       "name": "geosite/google",
@@ -63,8 +63,8 @@
       "ref": "sing",
       "sourcePath": "geo/geosite/geolocation-!cn.srs",
       "metadataPath": "geo/geosite/geolocation-!cn.json",
-      "currentCommit": "92c963c42623e576d128b7a6b18bfa882d380107",
-      "currentSha256": "85e7458812b46c3cbe4e4f47825098660978c9a553c4b520c1f4966778d1956c"
+      "currentCommit": "d37014342223f40c896edf6e3ed68604925fa16d",
+      "currentSha256": "6e59768fe55fac2d13cd98c357ffa3e699d3506dad6683ff539dd094da6d8bd4"
     },
     {
       "name": "geosite/cn",
