@@ -176,6 +176,7 @@
       "with_utls",
       "with_clash_api",
       "with_tailscale",
+      "with_wireguard",
       "badlinkname",
       "tfogo_checklinkname0",
       "with_ebpf"

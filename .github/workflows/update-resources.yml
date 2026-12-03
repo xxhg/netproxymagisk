@@ -65,6 +65,23 @@ jobs:
             changed=true
           fi
 
+          # 二进制必须包含配置的全部构建标签；buildTags 单独变化也需要重建。
+          # go buildinfo 中的 -tags 行是明文，无需 go 工具即可与配置比对。
+          if [ "$changed" = false ] && [ -f "$target" ]; then
+            binary_tags="$(grep -aoE -- '-tags=[A-Za-z0-9_,]+' "$target" | head -n 1)"
+            missing_tags=""
+            for tag in $(printf '%s\n' "$build_tags" | tr ',' '\n'); do
+              case "$binary_tags" in
+                *"$tag"*) ;;
+                *) missing_tags="${missing_tags:+$missing_tags,}$tag" ;;
+              esac
+            done
+            if [ -n "$missing_tags" ]; then
+              echo "当前二进制缺少构建标签: $missing_tags"
+              changed=true
+            fi
+          fi
+
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
           echo "repo=$repo" >> "$GITHUB_OUTPUT"
           echo "current_version=$current" >> "$GITHUB_OUTPUT"
@@ -136,6 +153,7 @@ jobs:
           go version -m .sing-box-source/sing-box | grep -q "${LATEST_VERSION#v}"
           go version -m .sing-box-source/sing-box | grep -q 'with_ebpf'
           go version -m .sing-box-source/sing-box | grep -q 'with_tailscale'
+          go version -m .sing-box-source/sing-box | grep -q 'with_wireguard'
 
           # 上游标签可能未提交重新生成后的 Schema，必须按同一源码与构建标签现场生成。
           (
@@ -190,7 +208,7 @@ jobs:
               newSize: $newSize,
               sha256: $sha256,
               buildTags: $buildTags,
-              checks: ["ARM64 架构", "版本信息匹配", "包含 eBPF", "包含 Tailscale", "已同步 JSON Schema"]
+              checks: ["ARM64 架构", "版本信息匹配", "包含 eBPF", "包含 Tailscale", "包含 WireGuard", "已同步 JSON Schema"]
             }' > "$UPDATE_REPORT_DIR/sing-box.json"
 
           echo "sing-box SHA-256: $binary_sha256"
