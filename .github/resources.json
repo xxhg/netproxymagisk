@@ -172,7 +172,6 @@
     "tagPattern": "^v[0-9].*-reF1nd$",
     "currentVersion": "v1.15.0-alpha.15-reF1nd",
     "buildTags": [
-      "with_wireguard",
       "with_quic",
       "with_utls",
       "with_clash_api",
