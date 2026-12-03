@@ -33,11 +33,16 @@ runs:
         SIGNING_KEY_ALIAS: ${{ inputs.signing-key-alias }}
         SIGNING_KEY_PASSWORD: ${{ inputs.signing-key-password }}
       run: |
-        : "${SIGNING_KEYSTORE_BASE64:?缺少固定签名密钥库}"
-        : "${SIGNING_STORE_PASSWORD:?缺少密钥库密码}"
-        : "${SIGNING_KEY_ALIAS:?缺少签名私钥别名}"
-        : "${SIGNING_KEY_PASSWORD:?缺少私钥密码}"
         sh .github/scripts/build-metadata.sh >> "$GITHUB_OUTPUT"
+        # 未提供固定签名密钥时切换到临时 debug 密钥，保证开发环境可产出可安装 APK。
+        if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+          : "${SIGNING_STORE_PASSWORD:?缺少密钥库密码}"
+          : "${SIGNING_KEY_ALIAS:?缺少签名私钥别名}"
+          : "${SIGNING_KEY_PASSWORD:?缺少私钥密码}"
+          echo "signing_mode=fixed" >> "$GITHUB_OUTPUT"
+        else
+          echo "signing_mode=debug" >> "$GITHUB_OUTPUT"
+        fi
 
     - name: 配置 Android JDK
       uses: actions/setup-java@v6
@@ -56,6 +61,35 @@ runs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             'platforms;android-37.2' 'build-tools;37.0.0' --channel=1
         fi
+
+    - name: 准备签名密钥
+      if: inputs.build-manager == 'true' && steps.meta.outputs.signing_mode == 'debug'
+      id: signkey
+      shell: bash
+      env:
+        KEYSTORE: ${{ runner.temp }}/netproxy-signing.jks
+      run: |
+        set -euo pipefail
+        umask 077
+        # 开发/未配置固定密钥时生成临时密钥，指纹写入管理器源码，
+        # 使运行时签名校验与本次 APK 一致；该密钥只存在于 runner temp。
+        rm -f "$KEYSTORE"
+        keytool -genkeypair -v \
+          -keystore "$KEYSTORE" \
+          -storepass android \
+          -keypass android \
+          -alias netproxydebug \
+          -keyalg RSA -keysize 2048 -validity 10000 \
+          -dname "CN=NetProxy Debug, OU=NetProxy, O=NetProxy, L=Debug, S=Debug, C=US" \
+          >/dev/null
+        fingerprint="$(keytool -list -keystore "$KEYSTORE" -storepass android \
+          -alias netproxydebug | sed -nE 's/.*Certificate fingerprint \(SHA-256\): ([0-9A-F:]+).*/\1/p' \
+          | tr -d ':' | tr 'A-Z' 'a-z')"
+        test "${#fingerprint}" -eq 64
+        main_java="src/android/platform/src/main/java/com/fanjv/netproxy/platform/Main.java"
+        sed -i "s/MANAGER_CERTIFICATE_SHA256 = \"[a-f0-9]*\"/MANAGER_CERTIFICATE_SHA256 = \"$fingerprint\"/" "$main_java"
+        grep -q "MANAGER_CERTIFICATE_SHA256 = \"$fingerprint\"" "$main_java"
+        echo "signing_fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
 
     - name: 构建管理器并执行所需验证
       shell: bash
@@ -87,6 +121,8 @@ runs:
       if: inputs.build-manager == 'true'
       shell: bash
       env:
+        SIGNING_MODE: ${{ steps.meta.outputs.signing_mode }}
+        SIGNING_FINGERPRINT: ${{ steps.signkey.outputs.signing_fingerprint }}
         MANAGER_VERSION: ${{ steps.meta.outputs.manager_version }}
         BUILD_ID: ${{ steps.meta.outputs.short_sha }}
         COMMIT_COUNT: ${{ steps.meta.outputs.commit_count }}
@@ -107,17 +143,30 @@ runs:
         printf '%s\n' "$APK_INFO" | grep -F "versionCode='$COMMIT_COUNT'"
         printf '%s\n' "$APK_INFO" | grep -F "versionName='${MANAGER_VERSION}-ci.${BUILD_ID}'"
 
-        printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+        if [ "$SIGNING_MODE" = fixed ]; then
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          KEY_ALIAS="$SIGNING_KEY_ALIAS"
+          export STORE_PASS="$SIGNING_STORE_PASSWORD"
+          export KEY_PASS="$SIGNING_KEY_PASSWORD"
+        else
+          # 临时 debug 密钥已由「准备签名密钥」步骤生成并写入 Main.java 指纹。
+          KEY_ALIAS="netproxydebug"
+          export STORE_PASS="android"
+          export KEY_PASS="android"
+        fi
 
         "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign \
           --ks "$KEYSTORE" \
-          --ks-key-alias "$SIGNING_KEY_ALIAS" \
-          --ks-pass env:SIGNING_STORE_PASSWORD \
-          --key-pass env:SIGNING_KEY_PASSWORD \
+          --ks-key-alias "$KEY_ALIAS" \
+          --ks-pass env:STORE_PASS \
+          --key-pass env:KEY_PASS \
           --v4-signing-enabled false \
           --out "$SIGNED_APK" "$UNSIGNED_APK"
         "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$SIGNED_APK"
-        EXPECTED_SIGNER="$(sed -n 's/.*MANAGER_CERTIFICATE_SHA256 = "\([a-f0-9]*\)";.*/\1/p' src/android/platform/src/main/java/com/fanjv/netproxy/platform/Main.java)"
+        EXPECTED_SIGNER="$SIGNING_FINGERPRINT"
+        if [ "$SIGNING_MODE" = fixed ]; then
+          EXPECTED_SIGNER="$(sed -n 's/.*MANAGER_CERTIFICATE_SHA256 = "\([a-f0-9]*\)";.*/\1/p' src/android/platform/src/main/java/com/fanjv/netproxy/platform/Main.java)"
+        fi
         test "${#EXPECTED_SIGNER}" -eq 64
         "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$SIGNED_APK" | grep -F "certificate SHA-256 digest: $EXPECTED_SIGNER"
         install -m 0644 "$SIGNED_APK" src/module/NetProxy.apk
